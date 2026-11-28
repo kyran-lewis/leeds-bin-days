@@ -44,10 +44,14 @@ export async function getBinDays(postcode, houseNumber, uprn) {
 
     const bins = JSON.parse(string);
 
-    const formattedBins = bins.map((bin) => ({
-      ...bin,
-      date: dayjs(bin.date).format("YYYY-MM-DD"),
-    }));
+    const formattedBins = bins.map((bin) => {
+      const description = getBinDescriptionFromColour(bin.type.toLowerCase());
+      return {
+        ...bin,
+        date: dayjs(bin.date).format("YYYY-MM-DD"),
+        description: description,
+      };
+    });
 
     return formattedBins;
   } catch (error) {
@@ -55,5 +59,17 @@ export async function getBinDays(postcode, houseNumber, uprn) {
     //   throw new Error(`Failed to parse Python JSON output: ${error.message}`);
     // }
     throw new Error(`Execution error: ${error.message}`);
+  }
+}
+
+function getBinDescriptionFromColour(colour) {
+  // this is just for leeds bin colours for now
+  // will need to expand for other cities
+  if (colour === "green") {
+    return "Mixed Recycling";
+  } else if (colour === "black") {
+    return "General Waste";
+  } else if (colour === "brown") {
+    return "Garden Waste";
   }
 }
