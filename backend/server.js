@@ -21,7 +21,9 @@ const pool = mysql.createPool({
 });
 
 async function fetchBinsFromDB(uprn, binKeys) {
-  if (binKeys.length === 0) return [];
+  console.log(binKeys);
+
+  if (!uprn || binKeys.length === 0) return [];
 
   // Constructing a query like:
   // SELECT * FROM BinDay WHERE uprn = $1 AND ((date = $2 AND type = $3) OR (date = $4 AND type = $5) ...)
@@ -29,20 +31,26 @@ async function fetchBinsFromDB(uprn, binKeys) {
   const values = [uprn];
   const conditions = [];
 
-  binKeys.forEach((item, index) => {
-    const dateIdx = values.length + 1;
-    const typeIdx = values.length + 2;
-    conditions.push(`(date = $${dateIdx} AND type = $${typeIdx})`);
-    values.push(item.date, item.type);
-  });
+  // binKeys.forEach((item, index) => {
+  //   const dateIdx = values.length + 1;
+  //   const typeIdx = values.length + 2;
+  //   conditions.push(`(date = $${dateIdx} AND binType = $${typeIdx})`);
+  //   values.push(item.date, item.type);
+  // });
 
+  // const query = `
+  //   SELECT * FROM PropertyBinDay
+  //   WHERE UPRN = $1 AND (${conditions.join(" OR ")})
+  // `;
+
+  // simplified
   const query = `
-    SELECT * FROM PropertyBinDay 
-    WHERE uprn = $1 AND (${conditions.join(" OR ")})
+    SELECT * FROM PropertyBinDay
+    WHERE UPRN = ?
   `;
 
-  // const { rows } = await pool.query(query, values);
-  // return rows;
+  const [rows] = await pool.query(query, values);
+  return rows;
 }
 
 app.get("/", (req, res) => {
@@ -115,6 +123,34 @@ app.get("/property-bin-days", async (req, res) => {
   }
 });
 
+app.patch("/property-bin-days", async (req, res) => {
+  const { uprn, date, binType, takenOut, notes } = req.body;
+
+  if (!uprn || !date || !binType) {
+    return res.status(400).json({
+      message: "uprn, date, and binType are required to update a bin day.",
+    });
+  }
+
+  try {
+    const [result] = await pool.query(
+      `
+      INSERT INTO PropertyBinDay (UPRN, date, binType, takenOut, notes)
+      VALUES (?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        takenOut = VALUES(takenOut),
+        notes = VALUES(notes)
+      `,
+      [uprn, date, binType, takenOut ?? false, notes ?? null],
+    );
+
+    return res.status(200).json();
+  } catch (error) {
+    console.error("Failed to update bin day:", error);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
 app.get("/addresses", (req, res) => {
   const { postcode } = req.query;
 
@@ -137,6 +173,7 @@ app.get("/addresses", (req, res) => {
   return res.status(200).json(addresses);
 });
 
+// TODO: change name to property-bin-days
 // GET /api/bins?postcode=LS11UR&house=10
 app.get("/bins", async (req, res) => {
   const { postcode, houseNumber, uprn } = req.query;
@@ -182,7 +219,7 @@ app.get("/bins", async (req, res) => {
     // lookup map using a composite key [date_type]
     const statusMap = new Map();
     binDayDatabaseRecords.forEach((record) => {
-      const key = `${record.date}_${record.type}`;
+      const key = `${dayjs(record.date).format("YYYY-MM-DD")}_${record.binType}`;
       statusMap.set(key, record);
     });
 
@@ -193,7 +230,7 @@ app.get("/bins", async (req, res) => {
 
       return {
         ...bin,
-        takenOut: binDayDatabaseRecord ? binDayDatabaseRecord.takenOut : false, // default to false if not found
+        takenOut: binDayDatabaseRecord?.takenOut === 1 ? true : false, // default to false if not found
         notes: binDayDatabaseRecord ? binDayDatabaseRecord.notes : null,
       };
     });
@@ -230,62 +267,6 @@ app.get("/bins", async (req, res) => {
   //     error: "Failed to retrieve bin collection data for this location.",
   //   });
   // }
-});
-
-app.patch("/bins", async (req, res) => {
-  const { uprn, date, type, takenOut, notes } = req.body;
-
-  if (!uprn || !date || !type) {
-    return res.status(400).json({
-      message:
-        "Missing required identifiers: uprn, date, and type are required.",
-    });
-  }
-
-  try {
-    const insertValues = [uprn, date, type, takenOut ?? false, notes ?? null];
-
-    // build dynamic UPDATE SET clauses for partial updates (if record already exists)
-    const updateClauses = [];
-    const updateValues = [];
-    let paramIndex = 6; // $1 through $5 are used by the INSERT statement above
-
-    if (takenOut !== undefined) {
-      updateClauses.push(`takenOut = $${paramIndex++}`);
-      updateValues.push(takenOut);
-    }
-
-    if (notes !== undefined) {
-      updateClauses.push(`notes = $${paramIndex++}`);
-      updateValues.push(notes);
-    }
-
-    // fallback if nothing specific was sent to update, but they hit the endpoint
-    const updateSql =
-      updateClauses.length > 0
-        ? `DO UPDATE SET ${updateClauses.join(", ")}`
-        : `DO NOTHING`;
-
-    const query = `
-      INSERT INTO BinDay (uprn, date, type, takenOut, notes)
-      VALUES ($1, $2, $3, $4, $5)
-      ON CONFLICT (uprn, date, type) 
-      ${updateSql}
-      RETURNING uprn, date, type;
-    `;
-
-    const allValues = [...insertValues, ...updateValues];
-
-    // const { rows } = await pool.query(query, allValues);
-
-    return res.status(200).json({
-      success: true,
-      recordId: rows[0], // Returns { uprn, date, type }
-    });
-  } catch (error) {
-    console.error("Failed to update bin status:", error);
-    return res.status(500).json({ message: "Internal server error" });
-  }
 });
 
 const PORT = 3000;

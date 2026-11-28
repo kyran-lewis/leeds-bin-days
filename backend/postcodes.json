@@ -150,6 +150,34 @@
       "street": "nunthorpe road",
       "city": "leeds",
       "county": "west yorkshire"
+    },
+    {
+      "uprn": "72146421",
+      "houseNumber": "12",
+      "street": "nunthorpe road",
+      "city": "leeds",
+      "county": "west yorkshire"
+    },
+    {
+      "uprn": "72146422",
+      "houseNumber": "13",
+      "street": "nunthorpe road",
+      "city": "leeds",
+      "county": "west yorkshire"
+    },
+    {
+      "uprn": "72146423",
+      "houseNumber": "14",
+      "street": "nunthorpe road",
+      "city": "leeds",
+      "county": "west yorkshire"
+    },
+    {
+      "uprn": "72146428",
+      "houseNumber": "17",
+      "street": "nunthorpe road",
+      "city": "leeds",
+      "county": "west yorkshire"
     }
   ]
 }
