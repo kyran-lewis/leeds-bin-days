@@ -124,7 +124,7 @@ app.get("/property-bin-days", async (req, res) => {
 });
 
 app.patch("/property-bin-days", async (req, res) => {
-  const { uprn, date, binType, takenOut, notes } = req.body;
+  const { uprn, date, binType, takenOut, collected, notes } = req.body;
 
   if (!uprn || !date || !binType) {
     return res.status(400).json({
@@ -132,17 +132,48 @@ app.patch("/property-bin-days", async (req, res) => {
     });
   }
 
+  const sets = [];
+  const params = [];
+
+  if (takenOut) {
+    sets.push("takenOut = ?");
+    params.push(takenOut);
+  }
+  if (collected) {
+    sets.push("collected = ?");
+    params.push(collected);
+  }
+  if (notes) {
+    sets.push("notes = ?");
+    params.push(notes);
+  }
+
+  if (sets.length === 0) {
+    return res
+      .status(400)
+      .json({ message: "Provide at least one field to update." });
+  }
+
   try {
     const [result] = await pool.query(
       `
-      INSERT INTO PropertyBinDay (UPRN, date, binType, takenOut, notes)
-      VALUES (?, ?, ?, ?, ?)
-      ON DUPLICATE KEY UPDATE
-        takenOut = VALUES(takenOut),
-        notes = VALUES(notes)
-      `,
-      [uprn, date, binType, takenOut ?? false, notes ?? null],
+    INSERT INTO PropertyBinDay (UPRN, date, binType, takenOut, collected, notes)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON DUPLICATE KEY UPDATE
+      ${sets.join(", ")}
+    `,
+      [
+        uprn,
+        date,
+        binType,
+        takenOut ?? false,
+        collected ?? false,
+        notes ?? null,
+        ...params,
+      ],
     );
+
+    // TODO: add response message
 
     return res.status(200).json();
   } catch (error) {
@@ -230,7 +261,8 @@ app.get("/bins", async (req, res) => {
 
       return {
         ...bin,
-        takenOut: binDayDatabaseRecord?.takenOut === 1 ? true : false, // default to false if not found
+        takenOut: binDayDatabaseRecord?.takenOut === 1 ? true : false, // default to false if not found,
+        collected: binDayDatabaseRecord?.collected === 1 ? true : false, // default to false if not found
         notes: binDayDatabaseRecord ? binDayDatabaseRecord.notes : null,
       };
     });
